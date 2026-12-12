@@ -1,0 +1,53 @@
+import {bar,button,card,field,form,h,input,list,money,p,select} from './dom.js';
+
+export async function render(host,head,task) {
+  const data=await task.query('finance');
+  if(task.signal.aborted) return;
+  const accountNames={public:'公共专项',partner:'协作配套'};
+  const adjust=card();
+  const commit=form(values=>task.submit('commit',{...values,cents:Number(values.cents)}),
+    '登记资金承诺','data-commit',
+    field('资金单编号',input('order',{pattern:'[a-z][a-z0-9-]*'})),
+    field('用途成果项',select('goal',head.goals)),
+    field('金额（分）',input('cents',{type:'number',min:1,max:99999999})),
+    field('发生日期',input('day',{type:'date',value:'2026-09-19'})),
+    field('说明',input('note',{maxlength:100})));
+  const accounts=data.accounts.map(row=>[h(4,accountNames[row.fund]),
+    p('批准 '+money(row.limit)+' · 可用 '+money(row.free)),
+    p('待付 '+money(row.held)+' · 实付 '+money(row.paid),{class:'muted'})]);
+  function edit(order,kind) {
+    statement?.abort();
+    const labels={pay:'登记支付',release:'解除承诺',return:'登记退回'};
+    const max=kind==='return'?order.paid:order.held;
+    adjust.replaceChildren(h(4,labels[kind]+' · '+order.order),
+      form(values=>task.submit(kind,{...values,order:order.order,cents:Number(values.cents)}),
+        labels[kind],'data-money-submit',
+        field('金额（分）',input('cents',{type:'number',min:1,max,value:max})),
+        field('发生日期',input('day',{type:'date',value:order.lastDay})),
+        field('说明',input('note',{maxlength:100}))));
+  }
+  let statement;
+  async function openStatement(order) {
+    statement?.abort();
+    statement=new AbortController();
+    const signal=AbortSignal.any([task.signal,statement.signal]);
+    adjust.textContent='正在读取资金往来…';
+    try {
+      const [info,module]=await Promise.all([
+        task.query('statement/'+order,signal),import('./statement.js'),
+      ]);
+      if(!signal.aborted) module.showStatement(adjust,info,head.id);
+    } catch(error) {
+      if(!signal.aborted) adjust.textContent=error.message;
+    }
+  }
+  const orders=data.orders.map(row=>[h(4,row.order),p(accountNames[row.fund]+' · '+row.goal),
+    p('待付 '+money(row.held)+' · 已付 '+money(row.paid)),
+    bar(button('支付',()=>edit(row,'pay'),{'data-pay':row.order,disabled:!row.held}),
+      button('解除',()=>edit(row,'release'),{disabled:!row.held,class:'quiet'}),
+      button('登记退回',()=>edit(row,'return'),{disabled:!row.paid,class:'quiet'}),
+      button('查看资金往来',()=>openStatement(row.order),{'data-statement-open':row.order,class:'quiet'}))]);
+  host.replaceChildren(h(3,'资金台账',{'data-finance':true}),list(accounts),
+    card(h(3,'新承诺'),commit),h(3,'已登记资金单'),
+    orders.length?list(orders):p('尚未登记资金单。'),adjust);
+}
