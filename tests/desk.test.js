@@ -386,6 +386,33 @@ test('backdated or above-target reports remain distinguishable from actual entit
   assert.equal(original.goals[0].completed,6);
 });
 
+test('completion surface reflects latest review state without breaking older reports',t=>{
+  const model=use(t);
+  const submit=operate(model);
+  submit('report',{...evidence,amount:4});
+  submit('commit',credit);
+  submit('pay',{...disbursement,cents:12000});
+  const challenge=submit('challenge',{proof:evidence.proof,role:'audit',confirmed:2,
+    expected:model.proof(harbour,evidence.proof).at(-1).sequence,note:'两处积水'});
+  assert.equal(challenge.proof,evidence.proof);
+  const before=model.preview(harbour,'q3');
+  assert.equal(before.goals[0].completed,2);
+  assert.equal(before.goals[0].confirmed,2);
+  assert.equal(before.goals[0].promise,28000);
+  assert.equal(before.goals[0].cap,14000);
+  assert.equal(before.goals[0].overpaid,0);
+  submit('issue',{period:'q3'});
+  const issued=model.report(harbour,'q3');
+  submit('adjudicate',{proof:evidence.proof,role:'audit',confirmed:1,outcome:'original',
+    expected:model.proof(harbour,evidence.proof).at(-1).sequence,note:'一号点追认'});
+  const after=model.preview(harbour,'q3');
+  assert.equal(after.goals[0].completed,3);
+  assert.equal(after.goals[0].cap,21000);
+  assert.equal(after.goals[0].overpaid,0);
+  assert.deepEqual(model.report(harbour,'q3'),issued);
+  assert.equal(model.report(harbour,'q3').goals[0].completed,2);
+});
+
 test('identical local evidence numbers are independent across projects',t=>{
   const model=use(t);
   const first=operate(model,harbour);

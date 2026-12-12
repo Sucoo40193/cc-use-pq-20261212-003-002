@@ -71,8 +71,20 @@ export function markdown(report) {
       '| --- | --- | ---: | ---: | ---: |',...segment(variant),'',
       '### 请求时间线','',...trafficTable(variant),'');
   }
-  lines.push('## 核对结果','','正式报告签发工作版 '+split.outcome.issued.revision+'。',
-    '更正凭证后，正式版本保持原值，差异在当期核对中独立可查。','');
+  const delta=split.outcome.delta.goals[0];
+  const frozen=split.outcome.frozen;
+  lines.push('## 核对结果','',
+    '复尺异议冻结：申报 '+split.outcome.issued.goals[0].reported+' '+split.outcome.issued.goals[0].unit+
+      '，无争议 '+split.outcome.issued.goals[0].completed+' '+split.outcome.issued.goals[0].unit+
+      '，争议待核 '+split.outcome.issued.goals[0].disputed+' '+split.outcome.issued.goals[0].unit+'。',
+    '超限付款拦截：争议期间累计净实付 '+format(frozen.account.paid)+' 分，无争议确认对应的承诺上限 '+
+      format(frozen.custody.cap)+' 分，超付待核 '+format(frozen.account.overpaid)+
+      ' 分；既有流水与凭据保持不变，新增支付被拦下，裁定提高确认量后上限同步放开。',
+    '弱网重试：支付回执丢包后重放同一操作，未重复扣款，资金单净支付 '+format(split.outcome.ledger.paid)+' 分。',
+    '跨期分批裁定：三季度正式报告签发工作版 '+split.outcome.issued.revision+'，签发后追认 '+delta.change+' '+
+      delta.unit+'，返工达标部分计入四季度当期进展。',
+    '片区汇总：三季度已签发项目仍只按正式完成数报送；跨期裁定后资金单剩余待付 '+
+      format(split.outcome.final.held)+' 分，净实付 '+format(split.outcome.final.paid)+' 分。','');
   return lines.join('\n');
 }
 

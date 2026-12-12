@@ -1,5 +1,6 @@
 import {goal,workDay} from '../evidence/programmes.js';
 import {identifier,integer,requireThat,text} from '../review/rules.js';
+import {forGoal} from '../review/custody.js';
 
 export function balances(plan,events,through='9999-12-31') {
   const entries=new Map(Object.entries(plan.funds).map(([fund,limit])=>[
@@ -62,6 +63,15 @@ export function outgoing(plan,events,kind,input,today) {
   }
   requireThat(existing,'missing_order','找不到该资金单',404);
   requireThat(day>=existing.lastDay,'order_date','资金动作日期早于该单的上一步',422);
+  if(kind==='pay') {
+    // 复尺争议未结清时，累计净实付受无争议确认量对应的承诺上限约束；既有超付款项不回滚。
+    const custody=forGoal(plan,events,existing.goal,events.length);
+    if(custody.disputed>0) {
+      const room=custody.cap-custody.paid;
+      requireThat(cents<=room,'funds_held','复尺争议未结清，该成果项暂不能新增支付',409,
+        {available:Math.max(0,room),cap:custody.cap,paid:custody.paid,overpaid:custody.overpaid});
+    }
+  }
   const maximum=kind==='return'?existing.paid:existing.held;
   requireThat(cents<=maximum,'order_balance','资金单剩余可办理金额不足',409,{available:maximum});
   return {kind,order,day,cents,note,goal:existing.goal,fund:existing.fund};

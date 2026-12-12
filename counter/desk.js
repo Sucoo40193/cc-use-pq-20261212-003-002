@@ -1,12 +1,13 @@
 import {DatabaseSync} from 'node:sqlite';
 import {programme,directory,period,windows} from '../evidence/programmes.js';
-import {draftEntry,latest,proofHistory} from '../evidence/journal.js';
+import {adjudicationEntry,challengeEntry,draftEntry,latest,proofHistory} from '../evidence/journal.js';
 import {balances,obligations,outgoing} from '../appropriation/ledger.js';
 import {differences,printable,projection,publishReport} from '../review/periods.js';
 import {requireThat} from '../review/rules.js';
 
 import {statement,statementText,fundingQueue} from '../appropriation/statement.js';
 import {summary as portfolio,comparePeriods} from '../review/portfolio.js';
+import {progress} from '../review/custody.js';
 
 const decode=row=>JSON.parse(row.value);
 function canonical(value) {
@@ -57,9 +58,14 @@ export function counter(path,clock=()=>new Date()) {
   function finance(id) {
     const plan=programme(id);
     const history=events(id);
+    const custody=progress(plan,history);
+    const accounts=balances(plan,history).map(row=>({...row,
+      overpaid:custody.filter(item=>plan.goals.find(goal=>goal.id===item.goal).fund===row.fund)
+        .reduce((sum,item)=>sum+item.overpaid,0)}));
     return {
-      accounts:balances(plan,history),
+      accounts,
       orders:[...obligations(history).values()],
+      custody,
       revision:history.length,
     };
   }
@@ -95,6 +101,10 @@ export function counter(path,clock=()=>new Date()) {
         event={kind:'issue',period:input.period};
       } else if(['report','correct','void'].includes(action)) {
         event=draftEntry(plan,history,action,input,today);
+      } else if(action==='challenge') {
+        event=challengeEntry(plan,history,input,today);
+      } else if(action==='adjudicate') {
+        event=adjudicationEntry(plan,history,input,today);
       } else {
         requireThat(['commit','pay','release','return'].includes(action),'action','未知办理动作',404);
         event=outgoing(plan,history,action,input,today);

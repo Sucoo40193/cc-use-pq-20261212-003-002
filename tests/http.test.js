@@ -95,6 +95,40 @@ test('invalid HTTP requests do not modify current revision',async t=>{
   assert.equal(model.evidence('harbour').length,0);
 });
 
+test('review actions accept audit challenges and adjudications over the same receipt contract',async t=>{
+  const {model,get,post}=await run(t);
+  const report={revision:0,proof:'ramp-a',goal:'ramp',role:'works',amount:4,day:'2026-09-20',note:'四处'};
+  assert.equal((await post('report','audit-report',report)).status,201);
+  const challenge={revision:1,proof:'ramp-a',role:'audit',confirmed:2,expected:1,day:'2026-10-03',note:'两处积水'};
+  assert.equal((await post('challenge','audit-challenge',challenge)).status,201);
+  const repeat=await post('challenge','audit-challenge',challenge);
+  assert.equal(repeat.status,200);
+  assert.equal(repeat.data.reused,true);
+  const evidence=(await get('programme/harbour/evidence')).data[0];
+  assert.equal(evidence.reported,4);
+  assert.equal(evidence.confirmed,2);
+  assert.equal(evidence.disputed,2);
+  const preview=(await get('programme/harbour/preview/q3')).data;
+  assert.equal(preview.goals[0].completed,2);
+  assert.equal(preview.goals[0].disputed,2);
+  const repeated=await post('challenge','audit-repeat',{...challenge,revision:2,expected:2});
+  assert.equal(repeated.status,409);
+  assert.equal(repeated.data.code,'under_review');
+  const stale=await post('challenge','audit-stale',{...challenge,revision:2,expected:1});
+  assert.equal(stale.status,409);
+  assert.equal(stale.data.code,'stale_proof');
+  assert.equal((await post('report','audit-other',{...report,revision:2,proof:'ramp-b'})).status,201);
+  const over=await post('challenge','audit-over-b',
+    {revision:3,proof:'ramp-b',role:'audit',confirmed:9,expected:3,note:'超出申报'});
+  assert.equal(over.status,409);
+  assert.equal(over.data.code,'disputed_balance');
+  assert.equal(model.summary('harbour').revision,3);
+  const ruling={revision:3,proof:'ramp-a',role:'audit',confirmed:2,outcome:'original',expected:2,note:'原期达标'};
+  assert.equal((await post('adjudicate','audit-ruling',ruling)).status,201);
+  assert.equal(model.evidence('harbour').find(row=>row.proof==='ramp-a').disputed,0);
+  assert.equal(model.summary('harbour').revision,4);
+});
+
 test('late responses reuse receipt rather than reapplying a payment',async t=>{
   const {get,post}=await run(t);
   const commit={revision:0,order:'fund',goal:'ramp',cents:2400,day:'2026-09-02',note:'费用'};

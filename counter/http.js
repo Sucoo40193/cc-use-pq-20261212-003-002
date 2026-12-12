@@ -66,7 +66,7 @@ export function app(model,folder) {
     try {
       const {pathname:path}=new URL(request.url,'http://localhost');
       if(request.method==='POST') {
-        const route=path.match(/^\/api\/programme\/([a-z]+)\/actions\/(report|correct|void|commit|pay|release|return|issue)$/);
+        const route=path.match(/^\/api\/programme\/([a-z]+)\/actions\/(report|correct|void|challenge|adjudicate|commit|pay|release|return|issue)$/);
         requireThat(route,'route','未找到这个办理入口',404);
         const data=model.issue(route[1],route[2],request.headers['x-operation'],await receive(request));
         return json(response,data.reused?200:201,data);

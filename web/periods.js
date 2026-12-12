@@ -2,16 +2,24 @@ import {bar,button,card,el,h,list,money,p} from './dom.js';
 
 function presentation(data,attrs) {
   const goals=data.goals.map(row=>[h(4,row.title),
-    p(row.completed+' / '+row.target+' '+row.unit),
+    p(row.completed+' / '+row.target+' '+row.unit+'（无争议）',{'data-completed':row.id}),
+    p('原申报 '+row.reported+' '+row.unit+' · 争议待核 '+row.disputed+' '+row.unit,
+      {'data-disputed':row.id}),
     p('期间净支付 '+money(row.paid)),
     p('凭证 '+(row.proof.join('、')||'无'),{class:'muted'})]);
   const accounts=data.accounts.map(row=>[h(4,row.name),
     p('期内净支付 '+money(row.periodPaid)+' · 累计已付 '+money(row.paid)),
-    p('期末待付 '+money(row.held)+' · 剩余 '+money(row.free))]);
+    p('期末待付 '+money(row.held)+' · 剩余 '+money(row.free)),
+    ...(row.overpaid?[p('含超付待核 '+money(row.overpaid),{class:'error','data-overpaid':row.fund})]:[])]);
+  const limits=data.goals.filter(row=>row.cap!==null).map(row=>[h(4,row.title),
+    p('无争议确认 '+row.confirmed+' / 目标 '+row.target+' · 项目承诺 '+money(row.promise)),
+    p('确认上限 '+money(row.cap)+' · 已付 '+money(row.paid)+' · 本期可付 '+money(row.payable),
+      {'data-cap':row.id})]);
   const attention=data.attention.map(row=>[h(4,row.title),p(row.text,{class:'error'})]);
   return card(h(3,data.window.title,attrs),p('依据工作版 '+data.revision),
     ...(data.issued?[p('正式签发 '+data.issued)]:[]),
     h(4,'实际成果'),list(goals),h(4,'资金变化'),list(accounts),
+    ...(limits.length?[h(4,'确认进度与控付上限'),list(limits)]:[]),
     h(4,'需要复核'),attention.length?list(attention):p('本期暂无复核提示。'));
 }
 

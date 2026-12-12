@@ -74,6 +74,9 @@ try {
   const split=await visit('split');
   assert.deepEqual(split.outcome,single.outcome);
   assert.ok(split.buckets.entry.script.wire<single.buckets.entry.script.wire*.7);
+  assert.ok(split.buckets.entry.script.wire<=7200,split.buckets.entry.script.wire);
+  const opening=Object.values(split.buckets.entry).reduce((sum,cell)=>sum+cell.wire,0);
+  assert.ok(opening<=11000,opening);
   const report={chromium:browser.version(),standard,single,split};
   const folder=resolve(process.env.REVIEW_REPORT??'dist/report');
   await mkdir(folder,{recursive:true});
